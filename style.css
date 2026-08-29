@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Integrated Blueprint Analysis & Market Signal Matrix</title>
+    <style>
+        :root {
+            --bg-main: #0b0f19;
+            --bg-panel: #131a26;
+            --bg-surface: #1e293b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-cyan: #06b6d4;
+            --accent-green: #10b981;
+            --accent-amber: #f59e0b;
+            --border: #334155;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background: var(--bg-main); color: var(--text-main); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+        /* Command Topbar */
+        header {
+            background: var(--bg-panel); border-bottom: 1px solid var(--border);
+            height: 60px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px;
+        }
+        .logo { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
+        .logo span { color: var(--accent-cyan); font-size: 11px; margin-left: 6px; font-weight: 400; }
+
+        .btn {
+            background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-main);
+            padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s ease;
+        }
+        .btn:hover:not(:disabled) { border-color: var(--text-muted); background: #243146; }
+        .btn-signal { background: var(--accent-cyan); border-color: var(--accent-cyan); color: var(--bg-main); font-weight: 700; }
+        .btn-signal:hover:not(:disabled) { background: #22d3ee; box-shadow: 0 0 12px rgba(6, 182, 212, 0.4); }
+        .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        /* Workspace Grid */
+        .workspace { display: flex; flex: 1; height: calc(100vh - 60px); overflow: hidden; }
+        
+        aside { background: var(--bg-panel); width: 300px; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        aside.right-sidebar { border-right: none; border-left: 1px solid var(--border); width: 340px; }
+
+        .panel-section { padding: 16px; border-bottom: 1px solid var(--border); }
+        .panel-section h3 { font-size: 11px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 1.5px; margin-bottom: 12px; }
+
+        /* Tools Panel */
+        .tool-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .tool-btn { 
+            background: var(--bg-main); border: 1px solid var(--border); color: var(--text-main); 
+            padding: 10px; font-size: 12px; border-radius: 6px; cursor: pointer; font-weight: 500;
+        }
+        .tool-btn.active, .tool-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); background: rgba(6, 182, 212, 0.08); }
+
+        .scale-box { display: flex; align-items: center; gap: 8px; background: var(--bg-main); padding: 8px; border-radius: 6px; border: 1px solid var(--border); }
+        .scale-box input { background: transparent; border: none; color: white; width: 60px; font-size: 14px; font-weight: 600; text-align: center; outline: none; }
+
+        /* Interactive Canvas Display */
+        main { flex: 1; background: #090d16; position: relative; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .hint-text { position: absolute; font-size: 14px; color: var(--text-muted); pointer-events: none; text-align: center; max-width: 280px; line-height: 1.6; }
+        canvas { display: block; box-shadow: 0 10px 30px rgba(0,0,0,0.7); max-width: 100%; max-height: 100%; image-rendering: pixelated; }
+
+        /* Signal Monitoring & Table Output */
+        .signal-banner { background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; text-align: center; }
+        .signal-status { font-size: 20px; font-weight: 800; color: var(--text-muted); }
+        .signal-status.active-scan { color: var(--accent-green); animation: pulse 1.5s infinite; }
+
+        .data-table-wrapper { flex: 1; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+        th { color: var(--text-muted); padding: 10px; border-bottom: 1px solid var(--border); font-weight: 600; text-transform: uppercase; font-size: 10px; }
+        td { padding: 12px 10px; border-bottom: 1px solid #1e293b; color: var(--text-main); vertical-align: middle; }
+        .tag-prediction { background: rgba(16, 185, 129, 0.15); color: var(--accent-green); padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+        .tag-manual { background: rgba(6, 182, 212, 0.15); color: var(--accent-cyan); padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+        .empty-view { padding: 40px 10px; text-align: center; color: var(--text-muted); font-style: italic; }
+
+        @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+    </style>
+</head>
+<body>
+
+    <!-- Top Ribbon Controls -->
+    <header>
+        <div class="logo">BLUB<span>INTELLIGENCE_v2.0</span></div>
+        <div style="display: flex; gap: 10px;">
+            <input type="file" id="blueprintInput" accept="image/*" style="display:none;">
+            <button class="btn" onclick="document.getElementById('blueprintInput').click()">📁 Load Drawing</button>
+            <button class="btn btn-signal" id="btnGetSignal" disabled>⚡ Get Signal</button>
+            <button class="btn" id="btnExportManifest">📥 Export Data</button>
+        </div>
+    </header>
+
+    <!-- Project Workspace Area -->
+    <div class="workspace">
+        
+        <!-- Controls & Scale Column -->
+        <aside>
+            <div class="panel-section">
+                <h3>🛠 Vector Takeoff Tools</h3>
+                <div class="tool-grid">
+                    <button class="tool-btn active" id="tool-select">Select / Move</button>
+                    <button class="tool-btn" id="tool-dimension">Linear Ruler</button>
+                    <button class="tool-btn" id="tool-area">Area Polygon</button>
+                </div>
+            </div>
+            <div class="panel-section">
+                <h3>📐 Scale Calibration</h3>
+                <div class="scale-box">
+                    <input type="number" id="scaleValue" value="40">
+                    <span style="color:var(--text-muted); font-size:12px;">pixels = 1.00 Meter</span>
+                </div>
+            </div>
+            <div class="panel-section" style="flex:1;">
+                <h3>👁 Visual Layout Layers</h3>
+                <div style="display:flex; flex-direction:column; gap:10px; font-size:13px; margin-top:8px;">
+                    <label style="cursor:pointer;"><input type="checkbox" id="lyrBase" checked style="margin-right:8px;"> Blueprint Graphics</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="lyrManual" checked style="margin-right:8px;"> User Manual Layers</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="lyrPrediction" checked style="margin-right:8px;"> AI Predicted Signatures</label>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Dynamic CAD Engine Main Viewport -->
+        <main id="viewport">
+            <div class="hint-text" id="viewportPlaceholder">Import an architectural schematic layout to initialize structural scanning layers.</div>
+            <canvas id="mainCanvas"></canvas>
+        </main>
+
+        <!-- Analytical Machine Predictions Column -->
+        <aside class="right-sidebar">
+            <div class="panel-section">
+                <h3>📡 Market Scanner Feed</h3>
+                <div class="signal-banner">
+                    <div class="signal-status" id="signalStatus">SYSTEM IDLE</div>
+                </div>
+            </div>
+            <div class="panel-section table-section" style="flex:1; display:flex; flex-direction:column;">
+                <h3>📊 Object Quantification Matrix</h3>
+                <div class="data-table-wrapper">
+                    <table id="matrixTable">
+                        <thead>
+                            <tr>
+                                <th>Target Element</th>
+                                <th>Dimension Data</th>
+                                <th>Source</th>
+                            </tr>
+                        </thead>
+                        <tbody id="matrixBody">
+                            <tr><td colspan="3" class="empty-view">No structures detected on canvas layer.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </aside>
+
+    </div>
+
+    <!-- Integrated Single-Script Controller Engine -->
+    <script>
+        // Core State Engine Database
+        const State = {
+            activeTool: 'select',
+            blueprintImage: null,
+            pixelScaleRatio: 40,
+            layerVisibility: { base: true, manual: true, predictions: true },
+            manualTracings: [],
+            aiPredictions: [],
+            trackingAction: null
+        };
+
+        // DOM Matrix Bindings
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const placeholder = document.getElementById('viewportPlaceholder');
+        const getSignalBtn = document.getElementById('btnGetSignal');
+        const signalStatus = document.getElementById('signalStatus');
+        const matrixBody = document.getElementById('matrixBody');
+
+        // Coordinate Mapping Conversion System
+        function getCanvasCoordinates(e) {
+            const rect = canvas.getBoundingClientRect();
+            return {
